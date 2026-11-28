@@ -1,0 +1,36 @@
+MANIFEST_SCHEMA = {
+    "type": "object",
+    "required": [
+        "package_version",
+        "base",
+        "patch",
+        "environment",
+        "trace",
+        "artifacts",
+        "evidence_index",
+        "producer",
+        "policy_id",
+    ],
+    "properties": {
+        "package_version": {"type": "string"},
+        "package_id": {"type": "string"},
+        "policy_id": {"type": "string"},
+        "base": {
+            "type": "object",
+            "required": ["kind", "identifier"],
+            "properties": {
+                "kind": {"type": "string"},
+                "identifier": {"type": "string"},
+                "snapshot": {"type": "object"},
+                "metadata": {"type": "object"},
+            },
+        },
+        "patch": {"type": "object"},
+        "environment": {"type": "object"},
+        "trace": {"type": "object"},
+        "artifacts": {"type": "array"},
+        "evidence_index": {"type": "object"},
+        "producer": {"type": "object"},
+        "verification_defaults": {"type": "object"},
+    },
+}

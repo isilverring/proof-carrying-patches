@@ -1,0 +1,19 @@
+policy_id: pcp-minimal-example
+required_artifact_types:
+  - command_record
+  - stdout_digest
+  - stderr_digest
+  - env_recipe
+  - evidence_index
+  - base_snapshot
+  - junit_xml
+required_tool_types:
+  - test
+allowed_tools:
+  - test
+  - shell
+allow_network: false
+max_steps: 20
+strict_replay: true
+required_repeated_test_runs: 1
+min_hunk_coverage: 1.0

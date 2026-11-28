@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proof-carrying-patches"
+version = "1.0.0"
+description = "Evidence construction and verification for program repair"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+authors = [{name = "Abdulwahab Almusailem"}]
+dependencies = ["PyYAML>=6.0", "jsonschema>=4.22.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[project.scripts]
+pcp = "pcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pcp*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+pcp = ["resources/policies/*.yaml", "resources/example/*.md", "resources/example/*.yaml", "resources/example/*.sh", "resources/example/base/tests/*.py", "resources/example/base/toycalc/*.py", "resources/example/candidate/tests/*.py", "resources/example/candidate/toycalc/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
