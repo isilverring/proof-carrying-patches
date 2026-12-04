@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "proof-carrying-patches"
-version = "1.0.0"
+version = "1.2.0"
 description = "Evidence construction and verification for program repair"
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "Apache-2.0"}
 authors = [{name = "Abdulwahab Almusailem"}]
-dependencies = ["PyYAML>=6.0", "jsonschema>=4.22.0"]
+dependencies = ["PyYAML>=6.0", "jsonschema>=4.22.0", "cryptography>=41"]
 
 [project.optional-dependencies]
 test = ["pytest>=8.0"]

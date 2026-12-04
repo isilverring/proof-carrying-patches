@@ -214,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
     init_example.add_argument("destination")
     init_example.set_defaults(func=cmd_init_example)
 
+    from .secure import add_secure_options
+    secure = subcommands.add_parser("secure", help="Validate exact source state with a consumer-owned plan")
+    add_secure_options(secure)
+
     return parser
 
 

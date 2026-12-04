@@ -1,23 +1,30 @@
 # Proof-Carrying Patches
 
-Research release: 1.0.0.
+Research release 1.2.0.
 
 PCP constructs and verifies evidence packages for program repair. A package
 contains a base snapshot, textual patch, manifest, command records, captured
 streams, test artifacts, hash-chained trace, environment recipe and evidence index.
 The research artifact contains the evaluated packages and descriptive analysis.
 
+
 ## Research artifact
 
-The [PCP 1.0.0 release](https://github.com/isilverring/proof-carrying-patches/releases/tag/v1.0.0)
-includes `PCP_TC_Research_Artifact.zip` for *Proof-Carrying Patches:
-Policy-Relative Verification of Program-Repair Evidence* by Abdulwahab
-Almusailem and Mohammad Alkandari. The evaluation tables and their data
-dictionary are in `analysis/` within the archive. The archive also contains
-the retained benchmark inputs, verification records, and analysis programs.
+The [release archives](https://github.com/isilverring/proof-carrying-patches/releases)
+provide the evaluated inputs, validation records, timing measurements, and
+reproduction instructions for *Proof-Carrying Patches: Policy-Relative
+Verification of Program-Repair Evidence*. The v1.0.0 archive preserves the
+original evaluation. The PCP software license applies to this source tree.
+Third-party material in the research archives retains its upstream terms.
 
-The repository license covers the PCP software. Third-party sources bundled
-with the research artifact retain their original license terms.
+## State-bound consumer validation
+
+The secure interface verifies signed validation against the reconstructed
+source and the receiver's plan. It also supports fresh validation with a
+digest-pinned Linux runtime and an isolated single-process sandbox.
+[Consumer validation](STATE_BOUND_VALIDATION.md) describes the execution
+profile and the detached-receipt interface. The original commands remain
+available for the baseline evaluation.
 
 ## Installation
 
@@ -33,7 +40,7 @@ pcp policy-list
 python -m pytest
 ```
 
-Runtime dependencies are PyYAML and jsonschema. Pytest is needed for the tests
+Runtime dependencies are PyYAML, jsonschema and cryptography. Pytest is needed for the tests
 and bundled example. `requirements-tested.txt` records tested core dependencies.
 
 ## Example
