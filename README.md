@@ -1,6 +1,6 @@
 # Proof-Carrying Patches
 
-Research release 1.2.0.
+Research release 1.3.0.
 
 PCP constructs and verifies evidence packages for program repair. A package
 contains a base snapshot, textual patch, manifest, command records, captured

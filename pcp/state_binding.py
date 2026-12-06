@@ -30,7 +30,11 @@ def digest_string(value: Any) -> bool:
 def relative_path(name: str) -> PurePosixPath:
     if not isinstance(name, str) or any(char in name for char in ("\\", "\0", ":")):
         raise ValueError("Expected a canonical relative POSIX path.")
-    if any(part in ("", ".", "..", ".git") for part in name.split("/")):
+    parts = name.split("/")
+    if (len(parts) > 64 or len(name.encode("utf-8")) > 4095
+            or any(ord(char) < 32 or ord(char) == 127 for char in name)
+            or any(part.casefold() in ("", ".", "..", ".git") or len(part.encode("utf-8")) > 255
+                   for part in parts)):
         raise ValueError("Path is outside the supported regular-file tree.")
     return PurePosixPath(name)
 
@@ -125,4 +129,13 @@ def assess_receipt(
                 (outcome["status"] == "completed" and type(outcome["exit_code"]) is not int) or
                 (outcome["status"] == "timeout" and outcome["exit_code"] is not None)):
             raise ValueError("Invalid validation outcome.")
-    return all(item["status"] == "completed" and item["exit_code"] == 0 for item in observations)
+    return outcomes_pass(plan, observations)
+
+
+def outcomes_pass(plan: dict[str, Any], observations: list[dict[str, Any]]) -> bool:
+    expected = plan.get("expected_stdout_sha256", [None] * len(plan["commands"]))
+    return bool(observations) and len(observations) == len(expected) and all(
+        item["status"] == "completed" and item["exit_code"] == 0
+        and (digest is None or item["stdout_sha256"] == digest)
+        for item, digest in zip(observations, expected, strict=True)
+    )

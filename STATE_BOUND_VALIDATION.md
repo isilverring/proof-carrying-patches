@@ -89,3 +89,26 @@ new package, plan, or trusted key requires a new construction. The API has
 no loading path for untrusted serialized envelopes. A consumer who requires
 a current execution can use fresh validation under the configured plan.
 The original envelope format describes the original recipe-based verifier.
+
+## Package intake and host-observed output
+
+Secure intake opens the package by directory descriptor on Linux. Entries
+are copied without following links, with file descriptors checked before
+and after capture. The copy and reconstructed source reside in private
+directories. This profile accepts regular trees and bounded plain or
+gzip-compressed POSIX tar snapshots. Snapshot extraction supports bounded
+per-file PAX metadata, and normalizes paths and modes. Limits apply to
+entry count, size, depth, and dedicated evidence inputs. The patch is
+applied with Git's path checks and a bounded host process. Host-side
+exclusive control of staging remains required. Concurrent tree updates
+are not an atomic publication protocol.
+
+The optional plan field **expected_stdout_sha256** takes one digest or null
+for each command. The host checks each specified digest against the captured
+byte stream outside the candidate process. Signature and plan checks bind
+this requirement to the receipt. It applies to the observed output of the
+chosen command. Detailed verdicts produced by an in-process test runner
+remain dependent on that runner and its interactions with imported code.
+
+The legacy recipe-based verifier is used with trusted experimental inputs
+and is outside the secure intake profile.

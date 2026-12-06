@@ -92,17 +92,8 @@ def _seal(envelope: dict[str, Any]) -> None:
     envelope['envelope_id'] = sha256_bytes(canonical_json_bytes(envelope))
 
 
-def compile_envelope(package_root: str | Path, *, replay: bool = False) -> dict[str, Any]:
-    """Compile the policy-independent projection, optionally executing once.
-
-Replay occurs only after integrity and trace checks pass. Unlike verification
-under one policy, this operation observes replay even when another consumer's
-artifact or behavioral requirements would reject the package. The caller must
-provide an appropriate execution environment before requesting replay.
-"""
-    package = Path(package_root).resolve()
-    manifest = read_json(package / 'manifest.json')
-    before = _inputs(package, manifest)
+def collect_static_facts(package: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """Obtain the checked facts once from an immutable package snapshot."""
     trace_path = package / manifest['trace']['path']
     events = [json.loads(line) for line in trace_path.read_text(encoding='utf-8').splitlines() if line.strip()] if trace_path.is_file() else []
     coverage = float(manifest['evidence_index'].get('coverage', 0))
@@ -116,7 +107,26 @@ provide an appropriate execution environment before requesting replay.
         policy_file = Path(temp) / 'policy.yaml'
         policy_file.write_text(yaml.safe_dump(permissive), encoding='utf-8')
         report = verify_package(package, policy_path=policy_file)
-    intrinsic = report['integrity']['ok'] and report['trace_integrity']['ok']
+    return {'integrity_ok': report['integrity']['ok'], 'integrity_issues': report['integrity']['issues'],
+            'trace_ok': report['trace_integrity']['ok'], 'trace_reason': report['trace_integrity']['reason'],
+            'artifact_types': sorted({a['type'] for a in manifest['artifacts']}),
+            'tool_types': tools, 'event_count': len(events), 'declared_coverage': coverage,
+            'recorded_network_use': any(bool(e.get('network_used')) for e in events)}
+
+
+def compile_envelope(package_root: str | Path, *, replay: bool = False) -> dict[str, Any]:
+    """Compile the policy-independent projection, optionally executing once.
+
+Replay occurs only after integrity and trace checks pass. Unlike verification
+under one policy, this operation observes replay even when another consumer's
+artifact or behavioral requirements would reject the package. The caller must
+provide an appropriate execution environment before requesting replay.
+"""
+    package = Path(package_root).resolve()
+    manifest = read_json(package / 'manifest.json')
+    before = _inputs(package, manifest)
+    static = collect_static_facts(package, manifest)
+    intrinsic = static['integrity_ok'] and static['trace_ok']
     observation = {'status': 'not_observed', 'ok': None, 'issues': [], 'runs': []}
     if replay and intrinsic:
         ok, issues, runs = _replay_check(package, manifest, strict_replay=True)
@@ -128,11 +138,7 @@ provide an appropriate execution environment before requesting replay.
     envelope = {'format': 'pcp-consumer-envelope', 'format_version': 1,
         'issued_utc': datetime.now(timezone.utc).isoformat(), 'package_id': manifest.get('package_id'),
         'inputs': before, 'runtime': _runtime_identity(), 'context': _context_identity(),
-        'static': {'integrity_ok': report['integrity']['ok'], 'integrity_issues': report['integrity']['issues'],
-            'trace_ok': report['trace_integrity']['ok'], 'trace_reason': report['trace_integrity']['reason'],
-            'artifact_types': sorted({a['type'] for a in manifest['artifacts']}),
-            'tool_types': tools, 'event_count': len(events), 'declared_coverage': coverage,
-            'recorded_network_use': any(bool(e.get('network_used')) for e in events)},
+        'static': static,
         'replay': observation}
     _seal(envelope)
     return envelope

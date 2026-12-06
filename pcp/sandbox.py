@@ -30,7 +30,7 @@ _BLOCKED = (
 
 def normalize_plan(plan: dict[str, Any]) -> dict[str, Any]:
     required = {"runtime_sha256", "commands", "limits"}
-    if not isinstance(plan, dict) or not required <= set(plan) or set(plan) - required - {"profile"}:
+    if not isinstance(plan, dict) or not required <= set(plan) or set(plan) - required - {"profile", "expected_stdout_sha256"}:
         raise ValueError("A plan requires runtime_sha256, commands, and limits.")
     if plan.get("profile", PROFILE) != PROFILE:
         raise ValueError("Unsupported sandbox profile.")
@@ -53,7 +53,16 @@ def normalize_plan(plan: dict[str, Any]) -> dict[str, Any]:
     for key, value in filled.items():
         if type(value) is not int or not 1 <= value <= MAX_LIMITS[key]:
             raise ValueError(f"Invalid {key} limit.")
-    return {"profile": PROFILE, "runtime_sha256": plan["runtime_sha256"], "commands": commands, "limits": filled}
+    normalized = {"profile": PROFILE, "runtime_sha256": plan["runtime_sha256"],
+                  "commands": [list(argv) for argv in commands], "limits": filled}
+    if "expected_stdout_sha256" in plan:
+        expected = plan["expected_stdout_sha256"]
+        if (not isinstance(expected, list) or len(expected) != len(commands)
+                or any(value is not None and not digest_string(value) for value in expected)):
+            raise ValueError("Expected stdout digests must correspond to the consumer commands.")
+        if any(digest is not None for digest in expected):
+            normalized["expected_stdout_sha256"] = list(expected)
+    return normalized
 
 
 def _seccomp_filter(fd: int) -> None:

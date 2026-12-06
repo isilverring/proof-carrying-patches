@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -19,14 +18,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from .canonical import canonical_json_bytes, write_canonical_json
 from .hashing import sha256_file
+from .intake import MAX_JSON_BYTES, MAX_PATCH_BYTES, MAX_RECIPE_BYTES, MAX_TRACE_BYTES, extract_snapshot, stage_package
 from .policy_envelope import compile_envelope, evaluate_envelope, normalize_policy
 from .sandbox import normalize_plan, observe, prepared_runtime
-from .state_binding import assess_receipt, plan_sha256, relative_path, sign_receipt, source_sha256, tree_inventory
+from .state_binding import assess_receipt, outcomes_pass, plan_sha256, relative_path, sign_receipt, source_sha256, tree_inventory
 from .verifier import verify_package
-
-_MAX_SNAPSHOT_FILES = 100_000
-_MAX_SNAPSHOT_BYTES = 1_073_741_824
-
 
 def _json(path: Path) -> Any:
     def mapping(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -40,48 +36,20 @@ def _json(path: Path) -> Any:
     def invalid(constant: str) -> None:
         raise ValueError(f"Invalid numeric constant {constant}.")
 
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=mapping, parse_constant=invalid)
-
-
-def _extract_snapshot(archive: Path, target: Path) -> None:
-    """Reconstruct the supported snapshot domain before using any packaged code."""
-    entries = set()
-    total = 0
-    with tarfile.open(archive, "r:*") as stream:
-        for entry in stream:
-            name = entry.name.removeprefix("./")
-            if name in ("", ".") and entry.isdir():
-                continue
-            path = target.joinpath(*relative_path(name).parts)
-            if name in entries:
-                raise ValueError("Duplicate snapshot path.")
-            entries.add(name)
-            total += entry.size
-            if len(entries) > _MAX_SNAPSHOT_FILES or total > _MAX_SNAPSHOT_BYTES or entry.size < 0:
-                raise ValueError("Snapshot exceeds the supported bounds.")
-            if entry.isdir():
-                path.mkdir(parents=True, exist_ok=True)
-            elif entry.isfile():
-                path.parent.mkdir(parents=True, exist_ok=True)
-                incoming = stream.extractfile(entry)
-                if incoming is None:
-                    raise ValueError("Snapshot file has no content.")
-                with incoming, path.open("xb") as opened:
-                    shutil.copyfileobj(incoming, opened)
-                path.chmod(0o755 if entry.mode & 0o100 else 0o644)
-            else:
-                raise ValueError("Snapshot contains a link or a special file.")
+    with path.open("rb") as stream:
+        data = stream.read(MAX_JSON_BYTES + 1)
+    if len(data) > MAX_JSON_BYTES:
+        raise ValueError("JSON input exceeds its size limit.")
+    return json.loads(data.decode("utf-8"), object_pairs_hook=mapping, parse_constant=invalid)
 
 
 @contextmanager
 def _staged_package(package: Path) -> Iterator[tuple[Path, Path, dict[str, Any]]]:
     """Stage a received package and resolve its referenced regular files."""
-    tree_inventory(package)
     with tempfile.TemporaryDirectory(prefix="pcp-secure-package-") as directory:
         work = Path(directory)
         staged = work / "package"
-        shutil.copytree(package, staged)
-        tree_inventory(staged)
+        stage_package(package, staged)
         manifest = _json(staged / "manifest.json")
         patch = manifest["patch"]["path"]
         base = manifest["base"]["snapshot"]
@@ -91,6 +59,10 @@ def _staged_package(package: Path) -> Iterator[tuple[Path, Path, dict[str, Any]]
             member = staged.joinpath(*relative_path(name).parts)
             if not member.is_file():
                 raise ValueError("A referenced package file is missing.")
+        for name, limit in ((patch, MAX_PATCH_BYTES), (manifest["environment"]["recipe"], MAX_RECIPE_BYTES),
+                            (manifest["trace"]["path"], MAX_TRACE_BYTES)):
+            if staged.joinpath(*relative_path(name).parts).stat().st_size > limit:
+                raise ValueError("A dedicated evidence input exceeds its size limit.")
         yield work, staged, manifest
 
 
@@ -102,14 +74,22 @@ def _reconstruct(work: Path, staged: Path, manifest: dict[str, Any]) -> Path:
         raise ValueError("Dedicated base snapshot digest mismatch.")
     candidate = work / "candidate"
     candidate.mkdir()
-    _extract_snapshot(archive, candidate)
+    try:
+        extract_snapshot(archive, candidate)
+    except (tarfile.TarError, EOFError) as error:
+        raise ValueError("The source snapshot is incomplete or malformed.") from error
     delta = staged / patch
     if delta.stat().st_size:
-        process = subprocess.run(
-            ["git", "apply", "--", str(delta)], cwd=candidate, check=False,
-            capture_output=True, stdin=subprocess.DEVNULL, timeout=120,
-            env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CEILING_DIRECTORIES": str(work)},
-        )
+        try:
+            process = subprocess.run(
+                ["prlimit", "--as=1073741824", "--fsize=1073741824", "--cpu=30", "--core=0", "--",
+                 "git", "-c", "core.hooksPath=/dev/null", "apply", "--", str(delta)],
+                cwd=candidate, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL, timeout=45,
+                env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CEILING_DIRECTORIES": str(work)},
+            )
+        except subprocess.TimeoutExpired as error:
+            raise ValueError("Patch application exceeded its time limit.") from error
         if process.returncode:
             raise ValueError("The supplied patch does not reconstruct a supported candidate.")
     tree_inventory(candidate)
@@ -192,7 +172,7 @@ def fresh_validation(package: Path, policy: dict[str, Any], plan: dict[str, Any]
     with verified_candidate(package, policy) as (source, report):
         with prepared_runtime(archive, plan["runtime_sha256"]) as runtime:
             payload = observe(source, plan, runtime, bwrap)
-    result = all(item["status"] == "completed" and item["exit_code"] == 0 for item in payload["observations"])
+    result = outcomes_pass(plan, payload["observations"])
     output = {
         "mode": "fresh-validation",
         "accepted": result,
